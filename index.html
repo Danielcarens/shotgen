@@ -58,7 +58,7 @@ body:not(.locked)>#gate{display:none}
 <script>
 (function(){
   // PBKDF2-SHA256 of the shared password. Never put the password itself in this file.
-  const SALT='ad3cea99c4d6317aa6b441997bed3d77',HASH='c7ee742e339e3c99bc5780315ba966790844a8f5af017a0c181a368e1f95b9a1',ITER=600000,KEY='shotgen_access';
+  const SALT='72a3b7a32267fda627b8250a38e52971',HASH='ab6b4f9458ff2e458fbbf3e2438d81db8fb674017a10097e800e5298035a4904',ITER=600000,KEY='shotgen_access';
   const unlock=()=>document.body.classList.remove('locked');
   try{if(sessionStorage.getItem(KEY)===HASH){unlock();return;}}catch(e){}
   const form=document.getElementById('gate'),input=document.getElementById('gatePw');
