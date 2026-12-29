@@ -38,9 +38,45 @@ hr{border:none;border-top:1px solid #e0e4ea;margin:12px 0}
   input[type=number]{padding:6px 8px;font-size:.9em}
   button#generateBtn{padding:12px;font-size:1.05em}
 }
+body.locked>*:not(#gate){display:none}
+body:not(.locked)>#gate{display:none}
+#gate{max-width:360px;margin:15vh auto 0}
+#gate input{width:100%;padding:10px;border:1px solid #ccc;border-radius:4px;font-size:1em}
+#gate button{width:100%;padding:12px;margin-top:12px;background:#1a3a5c;color:#fff;font-size:1em;border:none;border-radius:6px;cursor:pointer}
+#gate button:disabled{background:#aaa}
+#gateMsg{margin-top:10px;font-size:.92em;min-height:20px}
 </style>
 </head>
-<body>
+<body class="locked">
+<form id="gate" class="card">
+<h2>Acceso</h2>
+<label for="gatePw">Contraseña</label>
+<input type="password" id="gatePw" autocomplete="current-password" required autofocus>
+<button type="submit">Entrar</button>
+<div id="gateMsg" class="error" role="alert"></div>
+</form>
+<script>
+(function(){
+  // PBKDF2-SHA256 of the shared password. Never put the password itself in this file.
+  const SALT='72a3b7a32267fda627b8250a38e52971',HASH='ab6b4f9458ff2e458fbbf3e2438d81db8fb674017a10097e800e5298035a4904',ITER=600000,KEY='shotgen_access';
+  const unlock=()=>document.body.classList.remove('locked');
+  try{if(sessionStorage.getItem(KEY)===HASH){unlock();return;}}catch(e){}
+  const form=document.getElementById('gate'),input=document.getElementById('gatePw');
+  const msg=document.getElementById('gateMsg'),btn=form.querySelector('button');
+  form.addEventListener('submit',async function(ev){
+    ev.preventDefault();msg.textContent='';btn.disabled=true;
+    try{
+      const salt=Uint8Array.from(SALT.match(/../g),x=>parseInt(x,16));
+      const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(input.value.trim()),'PBKDF2',false,['deriveBits']);
+      const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:salt,iterations:ITER},k,256);
+      const hex=Array.from(new Uint8Array(bits),x=>x.toString(16).padStart(2,'0')).join('');
+      if(hex===HASH){try{sessionStorage.setItem(KEY,HASH);}catch(e){}unlock();}
+      else{msg.textContent='Contraseña incorrecta.';input.value='';input.focus();}
+    }catch(e){msg.textContent='No se pudo verificar la contraseña. Abra el sitio con https.';console.error(e);}
+    btn.disabled=false;
+  });
+})();
+</script>
 <h1>Generador de Datos de Campo</h1>
 <div class="card">
 <h2>Materiales</h2>
