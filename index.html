@@ -212,13 +212,96 @@ function generateData(mat,numRows,wT,mT){
   }
   return rows;
 }
-function shiftMergeRef(ref,off){return ref.split(':').map(p=>{const{col,row}=parseCRef(p);return cRef(col+off,row);}).join(':');}
+// Each extra material is a copy of Material 1's result columns (BL:BZ), placed right after them.
+const RES_FIRST=64,RES_LAST=78,RES_WIDTH=15,DATA_ROW=18,LAST_ROW=380;
+const TEST_MARK='TEST DATA \u2013 NOT FIELD RESULTS';
+// Styles for the mark: bold red text, with and without cell borders
+function addMarkStyles(styles){
+  const nFont=(styles.match(/<fonts[^>]*>[\s\S]*?<\/fonts>/)[0].match(/<font>/g)||[]).length;
+  const nXf=(styles.match(/<cellXfs[^>]*>[\s\S]*?<\/cellXfs>/)[0].match(/<xf /g)||[]).length;
+  const xf=border=>'<xf numFmtId="0" fontId="'+nFont+'" fillId="0" borderId="'+border+'" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>';
+  const xml=styles
+    .replace(/<fonts count="\d+"/,'<fonts count="'+(nFont+1)+'"')
+    .replace('</fonts>','<font><b/><sz val="9"/><color rgb="FFC00000"/><name val="Arial"/></font></fonts>')
+    .replace(/<cellXfs count="\d+"/,'<cellXfs count="'+(nXf+2)+'"')
+    .replace('</cellXfs>',xf(0)+xf(1)+'</cellXfs>');
+  return{xml,title:nXf,row:nXf+1};
+}
+// Moves every reference to a column at or after fromCol by off columns
+function shiftRefs(text,fromCol,off){
+  return text.replace(/(^|[^A-Za-z$])(\$?)([A-Z]{1,3})(\$?)(\d+)(?![\d(])/g,(m,pre,d1,col,d2,row)=>{
+    const c=colLetterToNum(col);
+    return c<fromCol?m:pre+d1+colNumToLetter(c+off)+d2+row;
+  });
+}
+function layoutMaterials(xml,allData,numRows,markStyle){
+  const extra=allData.length-1;
+  const lastCol=extra?RES_LAST+extra*RES_WIDTH:88;
+  // The template keeps hidden helper columns from CK (89) on. Move them past the last material.
+  const helperOff=Math.max(0,lastCol-88);
+  const textCell=(ref,s,t)=>'<c r="'+ref+'" s="'+s+'" t="inlineStr"><is><t>'+t+'</t></is></c>';
+  xml=xml.replace(/(<row r="(\d+)")([^>]*)>([\s\S]*?)<\/row>/g,(m,open,rowStr,attrs,body)=>{
+    const rn=parseInt(rowStr),cells=new Map();
+    body.replace(/<c r="([A-Z]+)\d+"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g,(cm,letters,a,inner)=>{
+      const col=colLetterToNum(letters);
+      if(extra&&rn>=13&&col>RES_LAST&&col<=88)return'';
+      const to=col>88?col+helperOff:col;
+      if(inner&&helperOff)inner=inner.replace(/(<f)([^>]*>)([^<]*)/g,(fm,f,fa,ft)=>f+fa.replace(/ref="([^"]+)"/,(x,r)=>'ref="'+shiftRefs(r,89,helperOff)+'"')+shiftRefs(ft,89,helperOff));
+      cells.set(to,'<c r="'+cRef(to,rn)+'"'+a+(inner===undefined?'/>':'>'+inner+'</c>'));
+      return'';
+    });
+    const styleOf=col=>{const x=/ s="(\d+)"/.exec(cells.get(col)||'');return x?x[1]:'0';};
+    if(rn>=13&&rn<=LAST_ROW){
+      for(let k=1;k<=extra;k++){
+        for(let c=RES_FIRST;c<=RES_LAST;c++){
+          const ref=cRef(c+k*RES_WIDTH,rn),st=styleOf(c),d=allData[k][rn-DATA_ROW];
+          let cell='<c r="'+ref+'" s="'+st+'"/>';
+          if(rn===13||rn===14)cell=rn===13&&c===RES_FIRST?textCell(ref,markStyle.title,TEST_MARK):'<c r="'+ref+'" s="'+markStyle.title+'"/>';
+          else if(rn===15&&c===64)cell='<c r="'+ref+'" s="'+st+'" t="s"><v>37</v></c>';
+          else if(rn===15&&c===71)cell='<c r="'+ref+'" s="'+st+'" t="s"><v>38</v></c>';
+          else if(d&&c===64)cell='<c r="'+ref+'" s="'+st+'"><v>'+d.weight+'</v></c>';
+          else if(d&&c===71)cell='<c r="'+ref+'" s="'+st+'"><v>'+d.moisture+'</v></c>';
+          else if(d&&c===77)cell='<c r="'+ref+'" s="'+st+'" t="str"><v>*</v></c>';
+          cells.set(c+k*RES_WIDTH,cell);
+        }
+      }
+      if(rn===13)cells.set(1,textCell('A13',markStyle.title,TEST_MARK));
+      if(rn>=DATA_ROW&&rn<DATA_ROW+numRows)cells.set(6,textCell('F'+rn,markStyle.row,TEST_MARK));
+    }
+    const sorted=[...cells.keys()].sort((x,y)=>x-y).map(c=>cells.get(c)).join('');
+    return open+attrs.replace(/ spans="[^"]*"/,'')+'>'+sorted+'</row>';
+  });
+  if(extra){
+    const merges=[];
+    for(const[,ref]of xml.matchAll(/<mergeCell ref="([^"]+)"/g)){
+      const[p,q]=ref.split(':').map(parseCRef);
+      if(p.row<13){merges.push(ref);continue;}
+      if(p.row===13){
+        merges.push('A13:'+cRef(RES_LAST,14));
+        for(let k=1;k<=extra;k++)merges.push(cRef(RES_FIRST+k*RES_WIDTH,13)+':'+cRef(RES_LAST+k*RES_WIDTH,14));
+        continue;
+      }
+      if(p.col>RES_LAST)continue;
+      merges.push(ref);
+      if(p.col>=RES_FIRST)for(let k=1;k<=extra;k++)merges.push(cRef(p.col+k*RES_WIDTH,p.row)+':'+cRef(q.col+k*RES_WIDTH,q.row));
+    }
+    xml=xml.replace(/<mergeCells[\s\S]*?<\/mergeCells>/,()=>'<mergeCells count="'+merges.length+'">'+merges.map(r=>'<mergeCell ref="'+r+'"/>').join('')+'</mergeCells>');
+  }
+  if(helperOff){
+    xml=xml.replace(/<col min="(\d+)" max="(\d+)"/g,(m,x,y)=>+x>88?'<col min="'+(+x+helperOff)+'" max="'+(+y+helperOff)+'"':m)
+      .replace(/<formula1>([^<]*)</g,(m,f)=>'<formula1>'+shiftRefs(f,89,helperOff)+'<')
+      .replace(/<dimension ref="[^"]*"/,'<dimension ref="A1:'+cRef(138+helperOff,LAST_ROW)+'"');
+  }
+  // Page header, so the mark prints on every page whatever the print area is
+  xml=xml.replace(/<pageMargins[^>]*\/>/,'<pageMargins left="0.3" right="0.3" top="0.6" bottom="0.25" header="0.25" footer="0"/>')
+    .replace(/<headerFooter[^>]*\/>/,'<headerFooter alignWithMargins="0"><oddHeader>&amp;C&amp;"Arial,Bold"&amp;14'+TEST_MARK+'</oddHeader></headerFooter>');
+  return{xml,lastCol};
+}
 async function generateXlsx(mats,numRows,wT,mT){
   const bytes=Uint8Array.from(atob(TEMPLATE_B64),c=>c.charCodeAt(0));
   const zip=await JSZip.loadAsync(bytes);
   zip.remove('xl/calcChain.xml');
   let xml=await zip.file('xl/worksheets/sheet1.xml').async('string');
-  const OFFSET=88;
   const activeNums=new Set(mats.map(m=>m.matNum));
   function injectBeforeRowClose(rn,s){
     const ri=xml.indexOf('<row r="'+rn+'"');if(ri===-1)return;
@@ -258,54 +341,13 @@ async function generateXlsx(mats,numRows,wT,mT){
     setCellVal(cRef(64,18+ri),allData[0][ri].weight,18);
     setCellVal(cRef(71,18+ri),allData[0][ri].moisture,18);
   }
-  for(let mi=1;mi<mats.length;mi++){
-    const off=mi*OFFSET;const data=allData[mi];
-    let s='<c r="'+cRef(1+off,13)+'" s="19" t="s"><v>32</v></c>';
-    for(let c=2;c<=88;c++)s+='<c r="'+cRef(c+off,13)+'" s="19"/>';
-    injectBeforeRowClose(13,s);
-    s='';for(let c=1;c<=88;c++)s+='<c r="'+cRef(c+off,14)+'" s="19"/>';
-    injectBeforeRowClose(14,s);
-    s='';
-    for(let c=1;c<=40;c++)s+='<c r="'+cRef(c+off,15)+'" s="25"/>';
-    for(let c=41;c<=45;c++)s+='<c r="'+cRef(c+off,15)+'" s="26"/>';
-    for(let c=46;c<=63;c++)s+='<c r="'+cRef(c+off,15)+'" s="25"/>';
-    s+='<c r="'+cRef(64+off,15)+'" s="25" t="s"><v>37</v></c>';
-    for(let c=65;c<=70;c++)s+='<c r="'+cRef(c+off,15)+'" s="25"/>';
-    s+='<c r="'+cRef(71+off,15)+'" s="25" t="s"><v>38</v></c>';
-    for(let c=72;c<=88;c++)s+='<c r="'+cRef(c+off,15)+'" s="25"/>';
-    injectBeforeRowClose(15,s);
-    for(const rn of[16,17]){
-      s='';for(let c=1;c<=88;c++)s+='<c r="'+cRef(c+off,rn)+'" s="25"/>';
-      injectBeforeRowClose(rn,s);
-    }
-    for(let ri=0;ri<numRows;ri++){
-      const rn=18+ri;s='';
-      const cc=(col,st,val,t)=>{
-        if(t==='str')return'<c r="'+cRef(col,rn)+'" s="'+st+'" t="str"><v>*</v></c>';
-        if(val!==undefined)return'<c r="'+cRef(col,rn)+'" s="'+st+'"><v>'+val+'</v></c>';
-        return'<c r="'+cRef(col,rn)+'" s="'+st+'"/>';
-      };
-      for(let c=1;c<=56;c++)s+=cc(c+off,14);
-      for(let c=57;c<=63;c++)s+=cc(c+off,24);
-      s+=cc(64+off,18,data[ri].weight);
-      for(let c=65;c<=70;c++)s+=cc(c+off,18);
-      s+=cc(71+off,18,data[ri].moisture);
-      for(let c=72;c<=75;c++)s+=cc(c+off,18);
-      s+=cc(76+off,23);s+=cc(77+off,22,'*','str');s+=cc(78+off,13);
-      for(let c=79;c<=85;c++)s+=cc(c+off,20);
-      s+=cc(86+off,21);s+=cc(87+off,22);s+=cc(88+off,13);
-      injectBeforeRowClose(rn,s);
-    }
-    const origMerges=[];
-    const mcRx=/<mergeCell ref="([^"]+)"/g;let mm;
-    while((mm=mcRx.exec(xml))!==null){
-      const parts=mm[1].split(':');
-      const sc=parseCRef(parts[0]);const ec=parseCRef(parts[1]);
-      if(sc.col>=1&&ec.col<=88&&sc.row>=13)origMerges.push(mm[1]);
-    }
-    xml=xml.replace('</mergeCells>',origMerges.map(r=>'<mergeCell ref="'+shiftMergeRef(r,off)+'"/>').join('')+'</mergeCells>');
-    const total=(xml.match(/<mergeCell /g)||[]).length;
-    xml=xml.replace(/(<mergeCells count=")[^"]*(")/,'$1'+total+'$2');
+  const mark=addMarkStyles(await zip.file('xl/styles.xml').async('string'));
+  zip.file('xl/styles.xml',mark.xml);
+  const layout=layoutMaterials(xml,allData,numRows,mark);
+  xml=layout.xml;
+  if(mats.length>1){
+    const wb=await zip.file('xl/workbook.xml').async('string');
+    zip.file('xl/workbook.xml',wb.replace('$A$1:$CJ$37',()=>'$A$1:$'+colNumToLetter(layout.lastCol)+'$37'));
   }
   zip.file('xl/worksheets/sheet1.xml',xml);
   return await zip.generateAsync({type:'uint8array',compression:'DEFLATE',compressionOptions:{level:6}});
