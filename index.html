@@ -16,6 +16,10 @@ h1{font-size:1.4em;margin-bottom:18px;color:#1a3a5c}
 .mat-section{display:none}
 .mat-section.visible{display:block}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+/* Label, box and note share rows, so boxes line up even when a label wraps. */
+.grid.labeled{row-gap:0}
+.grid.labeled>div{display:grid;grid-row:span 3;grid-template-rows:subgrid;align-items:start;margin-bottom:12px}
+.grid.labeled label{align-self:end}
 label{display:block;font-size:.9em;color:#555;margin-bottom:4px}
 input[type=number]{width:100%;padding:10px 10px;border:1px solid #ccc;border-radius:4px;font-size:1em}
 input:focus{outline:none;border-color:#1a3a5c}
@@ -86,7 +90,7 @@ body:not(.locked)>#gate{display:none}
 </div>
 <div class="mat-section visible" id="mat1">
 <h2>Parámetros - Material 1</h2>
-<div class="grid">
+<div class="grid labeled">
 <div><label>Humedad Óptima (%)</label><input type="number" id="m1_optMoist" value="10" step="0.1"></div>
 <div><label>Densidad Seca Máxima (pcf)</label><input type="number" id="m1_maxWt" value="100" step="0.1"></div>
 <div><label>Límite Inferior de Humedad (resta a la óptima)</label><input type="number" id="m1_mLow" value="2" step="1" min="1"><div class="note">Ej. 2 significa límite inferior = Óptima − 2%</div></div>
@@ -97,22 +101,22 @@ body:not(.locked)>#gate{display:none}
 <div class="mat-section" id="mat2">
 <hr><h2>Parámetros - Material 2</h2>
 <div class="grid">
-<div><label>Humedad Óptima (%)</label><input type="number" id="m2_optMoist" value="11" step="0.1"></div>
-<div><label>Densidad Seca Máxima (pcf)</label><input type="number" id="m2_maxWt" value="110" step="0.1"></div>
-<div><label>Límite Inferior de Humedad (resta a la óptima)</label><input type="number" id="m2_mLow" value="2" step="1" min="1"></div>
-<div><label>Límite Superior de Humedad (suma a la óptima)</label><input type="number" id="m2_mHigh" value="2" step="1" min="1"></div>
-<div><label>Límite Inferior de Compactación (%)</label><input type="number" id="m2_cLow" value="95" step="1"></div>
-<div><label>Límite Superior de Compactación (%)</label><input type="number" id="m2_cHigh" value="100" step="1"></div>
+<div><input type="number" id="m2_optMoist" aria-label="Humedad Óptima (%)" title="Humedad Óptima (%)" value="11" step="0.1"></div>
+<div><input type="number" id="m2_maxWt" aria-label="Densidad Seca Máxima (pcf)" title="Densidad Seca Máxima (pcf)" value="110" step="0.1"></div>
+<div><input type="number" id="m2_mLow" aria-label="Límite Inferior de Humedad (resta a la óptima)" title="Límite Inferior de Humedad (resta a la óptima)" value="2" step="1" min="1"></div>
+<div><input type="number" id="m2_mHigh" aria-label="Límite Superior de Humedad (suma a la óptima)" title="Límite Superior de Humedad (suma a la óptima)" value="2" step="1" min="1"></div>
+<div><input type="number" id="m2_cLow" aria-label="Límite Inferior de Compactación (%)" title="Límite Inferior de Compactación (%)" value="95" step="1"></div>
+<div><input type="number" id="m2_cHigh" aria-label="Límite Superior de Compactación (%)" title="Límite Superior de Compactación (%)" value="100" step="1"></div>
 </div></div>
 <div class="mat-section" id="mat3">
 <hr><h2>Parámetros - Material 3</h2>
 <div class="grid">
-<div><label>Humedad Óptima (%)</label><input type="number" id="m3_optMoist" value="12" step="0.1"></div>
-<div><label>Densidad Seca Máxima (pcf)</label><input type="number" id="m3_maxWt" value="120" step="0.1"></div>
-<div><label>Límite Inferior de Humedad (resta a la óptima)</label><input type="number" id="m3_mLow" value="2" step="1" min="1"></div>
-<div><label>Límite Superior de Humedad (suma a la óptima)</label><input type="number" id="m3_mHigh" value="2" step="1" min="1"></div>
-<div><label>Límite Inferior de Compactación (%)</label><input type="number" id="m3_cLow" value="95" step="1"></div>
-<div><label>Límite Superior de Compactación (%)</label><input type="number" id="m3_cHigh" value="100" step="1"></div>
+<div><input type="number" id="m3_optMoist" aria-label="Humedad Óptima (%)" title="Humedad Óptima (%)" value="12" step="0.1"></div>
+<div><input type="number" id="m3_maxWt" aria-label="Densidad Seca Máxima (pcf)" title="Densidad Seca Máxima (pcf)" value="120" step="0.1"></div>
+<div><input type="number" id="m3_mLow" aria-label="Límite Inferior de Humedad (resta a la óptima)" title="Límite Inferior de Humedad (resta a la óptima)" value="2" step="1" min="1"></div>
+<div><input type="number" id="m3_mHigh" aria-label="Límite Superior de Humedad (suma a la óptima)" title="Límite Superior de Humedad (suma a la óptima)" value="2" step="1" min="1"></div>
+<div><input type="number" id="m3_cLow" aria-label="Límite Inferior de Compactación (%)" title="Límite Inferior de Compactación (%)" value="95" step="1"></div>
+<div><input type="number" id="m3_cHigh" aria-label="Límite Superior de Compactación (%)" title="Límite Superior de Compactación (%)" value="100" step="1"></div>
 </div></div>
 </div>
 <div class="card">
