@@ -52,7 +52,8 @@ Values are distributed according to real-world compaction behavior:
 A `.xlsx` file formatted to match the standard compaction field test template, with:
 - Material parameters filled in the header section
 - Generated data rows for each active material
-- Multiple materials placed side by side as separate column sets
+- Result columns of each extra material placed right after the previous one, with the same merged columns and widths
+- "TEST DATA – NOT FIELD RESULTS" in the print header, above each material's results, and in every data row
 
 ---
 
@@ -75,6 +76,7 @@ Main functions in the app code:
 | `validate` | Checks that the row count is 1 to 363 and that the material limits make sense |
 | `generateData` | Generates the density and moisture values for one material |
 | `generateXlsx` | Fills the template's `sheet1.xml` and builds the output file |
+| `layoutMaterials` | Places the extra materials and writes the test data mark |
 | `handleGenerate` | Runs the steps above and downloads `field_test_data.xlsx` |
 
 `normalRandom` is also in the code, but nothing calls it.
@@ -120,7 +122,8 @@ After 60 draws, the last value is accepted as it is.
 
 - Material parameters go in rows 6 to 8, and data starts at row 18.
 - Material 1 uses the template's own columns: density in `BL` and moisture in `BS`.
-- Materials 2 and 3 are written 88 and 176 columns to the right.
+- Each extra material repeats only the result columns (`BL:BZ`, 15 sheet columns), starting at `CA` and `CP`. The template's blank `CA:CJ` columns are dropped from row 13 down when there is more than one material.
+- The template's hidden helper columns, from `CK` on, move past the last material.
 - Material 1 keeps the template's formula for the `*` flag. Materials 2 and 3 get a fixed `*` on every row, whatever the value.
 
 ---
