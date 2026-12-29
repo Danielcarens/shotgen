@@ -13,8 +13,8 @@ Generates pseudo-random **Dry Density (pcf)** and **Percent Moisture (%)** value
 Values are distributed according to real-world compaction behavior:
 - Weight values stay within your specified compaction limits
 - Moisture values are distributed relative to optimum moisture
-- Higher weight readings are correlated with moisture values closer to optimum (~60% of the time)
-- Outliers are rare and statistically controlled
+- For weights in the top 35% of the range, moisture is centered on the optimum about 50% of the time
+- No out-of-range values are generated on purpose
 
 ---
 
@@ -53,6 +53,75 @@ A `.xlsx` file formatted to match the standard compaction field test template, w
 - Material parameters filled in the header section
 - Generated data rows for each active material
 - Multiple materials placed side by side as separate column sets
+
+---
+
+## Scripts
+
+Everything lives in `index.html`. There is no build step, no server, and nothing is loaded from the network.
+
+| Script | What it does |
+|---|---|
+| JSZip 3.10.1 (embedded) | Opens the `.xlsx` template and packs the finished file. Third-party library, MIT or GPLv3 |
+| `TEMPLATE_B64` | The blank Excel template, stored in the page as Base64 text |
+| App code (plain JavaScript) | Reads the form, generates the values, and writes them into the template |
+
+Main functions in the app code:
+
+| Function | Role |
+|---|---|
+| `toggleMat` | Shows or hides Materials 2 and 3. Material 1 is always on |
+| `getMats` | Reads each active material's parameters from the form |
+| `validate` | Checks that the row count is 1 to 363 and that the material limits make sense |
+| `generateData` | Generates the density and moisture values for one material |
+| `generateXlsx` | Fills the template's `sheet1.xml` and builds the output file |
+| `handleGenerate` | Runs the steps above and downloads `field_test_data.xlsx` |
+
+`normalRandom` is also in the code, but nothing calls it.
+
+---
+
+## Internal tuning
+
+These values are fixed inside `generateData`. Only the limits and the two tightness sliders can be changed from the page. The output is synthetic: it comes from `Math.random()` and these rules, not from measurements, so it must not be used as field test results.
+
+### Value ranges
+
+| Setting | Density | Moisture |
+|---|---|---|
+| Lower bound | Max Dry Weight × Compaction Lower Limit | Optimum − lower offset |
+| Upper bound | Max Dry Weight × Compaction Upper Limit, never above 99.4% of Max Dry Weight | Optimum + upper offset |
+| Distribution | Triangular | Triangular |
+| Most likely value (mode) | 60% of the way up the range | 45% of the way up the range |
+| Reach below / above the mode | 60% / 40% of the range ÷ tightness | 55% / 55% of the range ÷ tightness |
+| Rounding | 1 decimal | 1 decimal |
+
+Values are kept inside the bounds before rounding, so no out-of-range values are generated on purpose.
+
+**Tightness** runs from 0.5 to 3 (default 1). Higher values narrow the range around the mode. Settings below 1 give the same result as 1, because the range already reaches the limits.
+
+### Density and moisture link
+
+When a density falls in the top 35% of its range, there is a 50% chance that the moisture mode moves from its usual position to the optimum.
+
+### Repeat rules
+
+Each value is drawn again when it breaks one of these rules:
+
+| Rule | Compared with | Chance of redrawing |
+|---|---|---|
+| Within 0.1 of a recent value | Last 5 values | 99% |
+| Same decimal digit as a recent value | Last 4 values | 99% |
+| Whole-number part differs by 1 or less | Previous value | 75%, only when the range after tightness spans 2.0 or more |
+
+After 60 draws, the last value is accepted as it is.
+
+### Excel output
+
+- Material parameters go in rows 6 to 8, and data starts at row 18.
+- Material 1 uses the template's own columns: density in `BL` and moisture in `BS`.
+- Materials 2 and 3 are written 88 and 176 columns to the right.
+- Material 1 keeps the template's formula for the `*` flag. Materials 2 and 3 get a fixed `*` on every row, whatever the value.
 
 ---
 
